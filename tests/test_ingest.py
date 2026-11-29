@@ -259,10 +259,12 @@ class TestPTBXL:
 @needs_store
 class TestSPH:
     def test_record_a00001_is_read_to_the_microvolt_and_a00002_is_cropped(self) -> None:
-        """SPH ships float16 millivolts; the store holds them rounded to the microvolt.
+        """SPH must score on its float16 millivolts as published, not on whole microvolts.
 
-        A00001 starts at 0.0216, 0.0216, 0.0208, 0.0184 mV in lead I as shipped,
-        so 22, 22, 21, 18 µV; A00002 runs twelve seconds and is cropped to ten."""
+        A00001 starts at 0.0216, 0.0216, 0.0208, 0.0184 mV in lead I as shipped
+        (float16); rounded to the microvolt they would read 22, 22, 21, 18 µV, and
+        sph.npz moved (#35 review, cardiodb#148).  A00002 runs twelve seconds and is
+        cropped to ten."""
         metadata = store.sph_metadata()
         corpus = load_sph(metadata, ids=["A00001", "A00002"])
         assert corpus.x.shape == (2, 12, 5000)
@@ -274,7 +276,8 @@ class TestSPH:
             "1 of 2 records longer than ten seconds, cropped to the first",
         ]
         np.testing.assert_array_equal(
-            corpus.x[0, 0, :4], np.array([0.022, 0.022, 0.021, 0.018], dtype=np.float32)
+            corpus.x[0, 0, :4],
+            np.array([0.0216, 0.0216, 0.0208, 0.0184], dtype=np.float16).astype(np.float32),
         )
 
 

@@ -11,12 +11,18 @@ Requests:
 - ``{"op": "table", "name": ..., "corpus": ...}``: ``Store().read``, as Parquet.
 - ``{"op": "query", "sql": ..., "layers": [...]}``: ``connect(Store(), layers)``,
   the result as Parquet.
-- ``{"op": "tracings", "ids": [...]}``: for each id in order, a header of three
-  little-endian int64 (samples, non-finite samples, clipped samples) and then the
-  ``(samples, 12)`` little-endian int32 microvolts ``cardiodb.loader.load_many`` reads at 500 Hz in
-  the canonical lead order.  An id the store does not hold at 500 Hz gets the
-  header ``(NOT_HELD, 0, 0)`` and no samples, and the answer goes on, as the
-  publisher's reader went on past a file it could not open.
+- ``{"op": "tracings", "ids": [...], "samples": "harmonised" | "published"}``: for
+  each id in order, a header of three little-endian int64 (samples, non-finite
+  samples, clipped samples) and then the ``(samples, 12)`` array
+  ``cardiodb.loader.load_many`` reads at 500 Hz in the canonical lead order.
+  ``harmonised`` (the default) sends the store's 500 Hz array as little-endian
+  int32 microvolts.  ``published`` sends a float publisher's own samples from
+  cardiodb's native layer (cardiodb#148) as little-endian float32 millivolts,
+  which holds SPH's float16 exactly; cardiodb refuses a record its native layer
+  does not hold as published, and the refusal ends the answer.  An id the store
+  does not hold at 500 Hz gets the header ``(NOT_HELD, 0, 0)`` and no samples,
+  and the answer goes on, as the publisher's reader went on past a file it
+  could not open.
 """
 
 from __future__ import annotations
@@ -29,7 +35,8 @@ from typing import Any
 
 MICROVOLTS_PER_MILLIVOLT = 1000
 RATE_HZ = 500
-WIRE = "<i4"  # int32: cardiodb holds a source past ±32,767 µV in int32
+WIRE = {"harmonised": "<i4", "published": "<f4"}  # µV past ±32,767 / mV as float32
+UNITS = "mV"  # what load_many states, lead by lead, for both
 CHUNK = 5000  # ids registered per waveform-index query
 NOT_HELD = -1  # the sample count written for an id the store does not hold
 
@@ -40,7 +47,7 @@ def _parquet(frame: Any) -> bytes:
     return buffer.getvalue()
 
 
-def _tracings(ids: list[str], out: Any) -> None:
+def _tracings(ids: list[str], samples: str, out: Any) -> None:
     import numpy as np
     import pandas as pd
     from cardiodb.ingest import CANONICAL_LEADS
@@ -61,7 +68,13 @@ def _tracings(ids: list[str], out: Any) -> None:
         }
         connection.unregister("wanted")
         held = iter(
-            load_many([i for i in chunk if i in counts], RATE_HZ, list(CANONICAL_LEADS), store)
+            load_many(
+                [i for i in chunk if i in counts],
+                RATE_HZ,
+                list(CANONICAL_LEADS),
+                store,
+                samples=samples,
+            )
         )
         for record_id in chunk:
             if record_id not in counts:
@@ -70,10 +83,21 @@ def _tracings(ids: list[str], out: Any) -> None:
             tracing = next(held)
             if tracing.record_id != record_id or tracing.held_rate_hz != RATE_HZ:
                 raise LookupError(f"{record_id}: the loader answered {tracing.record_id}")
-            microvolts = np.rint(tracing.signal * MICROVOLTS_PER_MILLIVOLT).astype(WIRE)
-            nonfinite, clipped = counts[record_id]
-            out.write(struct.pack("<qqq", microvolts.shape[0], nonfinite, clipped))
-            out.write(np.ascontiguousarray(microvolts).tobytes())
+            if set(tracing.units) != {UNITS}:
+                raise ValueError(f"{record_id}: the loader answered {tracing.units}, not {UNITS}")
+            if samples == "published":
+                if tracing.signal.dtype.kind != "f":
+                    raise TypeError(f"{record_id}: published as {tracing.signal.dtype}")
+                # float16 and float32 widen to float32 exactly; float64 would not.
+                if np.dtype(tracing.signal.dtype).itemsize > np.dtype(WIRE[samples]).itemsize:
+                    raise TypeError(f"{record_id}: {tracing.signal.dtype} does not fit float32")
+                wire = tracing.signal.astype(WIRE[samples])
+                nonfinite, clipped = int(np.count_nonzero(~np.isfinite(wire))), 0
+            else:
+                wire = np.rint(tracing.signal * MICROVOLTS_PER_MILLIVOLT).astype(WIRE[samples])
+                nonfinite, clipped = counts[record_id]
+            out.write(struct.pack("<qqq", wire.shape[0], nonfinite, clipped))
+            out.write(np.ascontiguousarray(wire).tobytes())
 
 
 def main() -> None:
@@ -90,7 +114,10 @@ def main() -> None:
         connection = connect(Store(), request.get("layers", []))
         out.write(_parquet(connection.execute(request["sql"]).fetch_df()))
     elif op == "tracings":
-        _tracings(list(request["ids"]), out)
+        samples = request.get("samples", "harmonised")
+        if samples not in WIRE:
+            raise ValueError(f"no samples {samples!r}")
+        _tracings(list(request["ids"]), samples, out)
     else:
         raise ValueError(f"no op {op!r}")
     out.flush()

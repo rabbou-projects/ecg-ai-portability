@@ -12,7 +12,9 @@ What the store changes, and how this module keeps the old reading:
   the bridge's wire, so no sample is cut (cardiodb#142 keeps every sample too).  PTB-XL,
   ACS-ECG and the Challenge partitions are WFDB at 1,000 units per millivolt, so
   ``microvolts / 1000`` is the float ``wfdb.rdrecord`` returned, bit for bit;
-  SPH's float16 millivolts are rounded to the nearest microvolt (0.5 µV at most);
+- SPH is read with ``samples="published"``: its float16 millivolts as published,
+  from cardiodb's native layer (cardiodb#148), float32 on the wire, so the float
+  ``h5py`` returned, bit for bit; cardiodb must contain ``CARDIODB_PIN``;
 - a record the store does not hold is excluded and counted, not a stop;
 - a non-finite sample is stored as 0 and counted (``waveform.n_nonfinite``).  Such a
   tracing comes back all NaN, so the chain excludes it as it excluded the
@@ -22,6 +24,7 @@ What the store changes, and how this module keeps the old reading:
 
 from __future__ import annotations
 
+import functools
 import io
 import json
 import struct
@@ -33,7 +36,14 @@ from typing import IO, Any
 import numpy as np
 import pandas as pd
 
-from .config import ACS_FLAGS, ACS_LABELLED_SPLIT, CARDIODB_PROJECT, N_LEADS, SAMPLING_RATE_HZ
+from .config import (
+    ACS_FLAGS,
+    ACS_LABELLED_SPLIT,
+    CARDIODB_PIN,
+    CARDIODB_PROJECT,
+    N_LEADS,
+    SAMPLING_RATE_HZ,
+)
 from .ingest import CANONICAL_LEADS, Record
 
 __all__ = [
@@ -58,11 +68,17 @@ __all__ = [
 BRIDGE = Path(__file__).with_name("cardiodb_bridge.py")
 MICROVOLTS_PER_MILLIVOLT = 1000.0
 HEADER = struct.Struct("<qqq")
-WIRE = np.dtype("<i4")  # the bridge's microvolts: int32, as cardiodb holds a wide source
+# The bridge's wire per ``samples``: the harmonised array in int32 microvolts (as
+# cardiodb holds a wide source), a float publisher's own samples in float32 millivolts.
+WIRE = {"harmonised": np.dtype("<i4"), "published": np.dtype("<f4")}
+TO_MILLIVOLTS = {"harmonised": MICROVOLTS_PER_MILLIVOLT, "published": 1.0}
 NOT_HELD = -1  # the bridge's sample count for an id the store does not hold
 
 PTBXL_SOURCE = "physionet/ptb-xl"
 SPH_SOURCE = "figshare/sph"
+# Sources read as published rather than harmonised: SPH ships float16 millivolts,
+# which the harmonised array rounds to whole microvolts.
+PUBLISHED = frozenset({SPH_SOURCE})
 ACS_SOURCE = "figshare/acs"
 ACS_DATASET = "acs"
 ACS_VOCABULARY = "ACS-ECG"
@@ -70,7 +86,23 @@ CHALLENGE_SOURCE = "challenge-2021"
 CHALLENGE_DX = "header comment Dx"
 
 
+@functools.cache
+def _pinned(project: Path) -> None:
+    """Refuse a cardiodb checkout older than ``CARDIODB_PIN``, or one git cannot read."""
+    done = subprocess.run(
+        ["git", "-C", str(project), "merge-base", "--is-ancestor", CARDIODB_PIN, "HEAD"],
+        capture_output=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        raise RuntimeError(
+            f"cardiodb at {project} does not contain {CARDIODB_PIN[:7]} (cardiodb#148);"
+            f" update it: {done.stderr.decode(errors='replace').strip()}"
+        )
+
+
 def _command(project: Path) -> list[str]:
+    _pinned(project)
     return ["uv", "run", "--project", str(project), "--no-sync", "python", "-I", str(BRIDGE)]
 
 
@@ -106,21 +138,39 @@ def _read_exact(stream: IO[bytes], n: int) -> bytes:
     return data
 
 
+def samples_of(record_ids: Sequence[str]) -> str:
+    """``"published"`` for ids of a source in ``PUBLISHED``, else ``"harmonised"``;
+    one request reads one way, so ids of both kinds are refused together."""
+    kinds = {
+        "published" if record_id.rsplit(":", 1)[0] in PUBLISHED else "harmonised"
+        for record_id in record_ids
+    }
+    if len(kinds) > 1:
+        raise ValueError("one tracings request mixes published and harmonised sources")
+    return kinds.pop() if kinds else "harmonised"
+
+
 def tracings(
     record_ids: Sequence[str], project: Path = CARDIODB_PROJECT
 ) -> Iterator[tuple[str, Record | LookupError]]:
     """Each store record as a ``Record``: (12, T) float32 millivolts at 500 Hz.
+
+    A source in ``PUBLISHED`` (SPH) is read as its publisher's files hold it, from
+    cardiodb's native layer (``samples="published"``), the others from the store's
+    harmonised array; cardiodb refuses a published record its native layer lacks.
 
     An id the store does not hold comes back as a ``LookupError`` in its place, and
     the stream goes on: the chain excludes it as "unreadable" and counts it, as it
     did a publisher's file that would not open.
     """
     ids = list(record_ids)
+    samples = samples_of(ids)
+    wire = WIRE[samples]
     with subprocess.Popen(
         _command(project), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
     ) as child:
         assert child.stdin is not None and child.stdout is not None and child.stderr is not None
-        child.stdin.write(json.dumps({"op": "tracings", "ids": ids}).encode())
+        child.stdin.write(json.dumps({"op": "tracings", "ids": ids, "samples": samples}).encode())
         child.stdin.close()
         try:
             for record_id in ids:
@@ -131,9 +181,9 @@ def tracings(
                         LookupError(f"not in the cardiodb store at 500 Hz: {record_id}"),
                     )
                     continue
-                raw = _read_exact(child.stdout, n * N_LEADS * WIRE.itemsize)
-                microvolts = np.frombuffer(raw, dtype=WIRE).reshape(n, N_LEADS)
-                signal = (microvolts / MICROVOLTS_PER_MILLIVOLT).T.astype(np.float32)
+                raw = _read_exact(child.stdout, n * N_LEADS * wire.itemsize)
+                values = np.frombuffer(raw, dtype=wire).reshape(n, N_LEADS)
+                signal = (values / TO_MILLIVOLTS[samples]).T.astype(np.float32)
                 if nonfinite or clipped:
                     signal = np.full_like(signal, np.nan)
                 yield (

@@ -36,6 +36,10 @@ DATA = data_root()
 # partitions; ``ecs.store`` reads them through it, never from a publisher's files.
 # By default the sibling of this repository's main checkout.
 CARDIODB_PROJECT = Path(os.environ.get("ECS_CARDIODB_PROJECT", repo_root().parent / "cardiodb"))
+# The oldest cardiodb commit ``ecs.store`` reads through: cardiodb#148, whose
+# ``load_many(..., samples="published")`` returns SPH's float16 as published.
+# ``ecs.store`` refuses a checkout that does not contain it.
+CARDIODB_PIN = "59e8f0ea7988bf845b04dc51eaa5755b24801c8f"
 RESULTS_DIR = Path(os.environ.get("ECS_RESULTS_DIR", REPO_ROOT / "results"))
 
 # MIMIC-IV-ECG v1.0 (ODbL): the metadata tables at the top, the waveforms under
