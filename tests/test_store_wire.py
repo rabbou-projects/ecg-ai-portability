@@ -19,20 +19,24 @@ from ecs.config import N_LEADS
 
 def _git(repo: Path, *args: str) -> str:
     done = subprocess.run(
-        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=store._without_git_env(),
     )
     return done.stdout.strip()
 
 
-def _repo_with_two_commits(tmp_path: Path) -> tuple[Path, str, str]:
-    repo = tmp_path / "cardiodb"
-    repo.mkdir()
+def _repo_with_two_commits(tmp_path: Path, name: str = "cardiodb") -> tuple[Path, str, str]:
+    repo = tmp_path / name
+    repo.mkdir(parents=True)
     _git(repo, "init", "-q", "-b", "main")
     _git(repo, "config", "user.email", "t@example.invalid")
     _git(repo, "config", "user.name", "t")
-    _git(repo, "commit", "-q", "--allow-empty", "-m", "old")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", f"{name} old")
     old = _git(repo, "rev-parse", "HEAD")
-    _git(repo, "commit", "-q", "--allow-empty", "-m", "the pin")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", f"{name} pin")
     pin = _git(repo, "rev-parse", "HEAD")
     return repo, old, pin
 
@@ -56,6 +60,18 @@ class TestThePin:
         """The twin: a checkout holding the pin is let through (else nothing reads)."""
         repo, _, pin = _repo_with_two_commits(tmp_path)
         _git(repo, "commit", "-q", "--allow-empty", "-m", "later")
+        monkeypatch.setattr(store, "CARDIODB_PIN", pin)
+        store._pinned.cache_clear()
+        assert store._command(repo)[-1] == str(store.BRIDGE)
+
+    def test_a_git_hook_environment_does_not_redirect_the_check(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Under this repository's pre-push hook ``GIT_DIR`` names this repository; the
+        check must still read cardiodb's checkout, or every store read is refused."""
+        repo, _, pin = _repo_with_two_commits(tmp_path)
+        elsewhere, _, _ = _repo_with_two_commits(tmp_path, "this-repository")
+        monkeypatch.setenv("GIT_DIR", str(elsewhere / ".git"))
         monkeypatch.setattr(store, "CARDIODB_PIN", pin)
         store._pinned.cache_clear()
         assert store._command(repo)[-1] == str(store.BRIDGE)

@@ -27,6 +27,7 @@ from __future__ import annotations
 import functools
 import io
 import json
+import os
 import struct
 import subprocess
 from collections.abc import Iterator, Sequence
@@ -86,6 +87,12 @@ CHALLENGE_SOURCE = "challenge-2021"
 CHALLENGE_DX = "header comment Dx"
 
 
+def _without_git_env() -> dict[str, str]:
+    """This process's environment less git's own variables: under a git hook
+    ``GIT_DIR`` names this repository and would override ``-C <cardiodb>``."""
+    return {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+
+
 @functools.cache
 def _pinned(project: Path) -> None:
     """Refuse a cardiodb checkout older than ``CARDIODB_PIN``, or one git cannot read."""
@@ -93,6 +100,7 @@ def _pinned(project: Path) -> None:
         ["git", "-C", str(project), "merge-base", "--is-ancestor", CARDIODB_PIN, "HEAD"],
         capture_output=True,
         check=False,
+        env=_without_git_env(),
     )
     if done.returncode != 0:
         raise RuntimeError(
