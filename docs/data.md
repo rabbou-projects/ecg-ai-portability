@@ -22,7 +22,7 @@ The source rotation adds four corpora from the PhysioNet/CinC Challenge-2021 col
 | Georgia | United States | 10,344 | source and target |
 | CPSC 2018 and its extension | China | 10,330 | source and target |
 
-`scripts/fetch_open_corpora.sh` downloads ACS-ECG and the four PhysioNet corpora, and holds the figshare file ids and MD5 sums of the three Chongqing archives. Shandong, Chongqing and PTB-XL take 7.3 GB on disk, and the four PhysioNet corpora roughly 21 GB more. The script does not fetch PTB-XL or Shandong. This repository reads none of these files: PTB-XL, Shandong, ACS-ECG and the Challenge-2021 partitions are read from the cardiodb store through `src/ecs/store.py`, which keeps each tracing as int16 microvolts at 500 Hz. That is the publishers' own samples for the WFDB corpora, and Shandong's float16 millivolts rounded to the microvolt (0.5 µV at most).
+`scripts/fetch_open_corpora.sh` downloads ACS-ECG and the four PhysioNet corpora, and holds the figshare file ids and MD5 sums of the three Chongqing archives. Shandong, Chongqing and PTB-XL take 7.3 GB on disk, and the four PhysioNet corpora roughly 21 GB more. The script does not fetch PTB-XL or Shandong. This repository reads none of these files: PTB-XL, Shandong, ACS-ECG and the Challenge-2021 partitions are read from the cardiodb store through `src/ecs/store.py`, at 500 Hz. The WFDB corpora come from the store's harmonised array as whole microvolts, carried as int32, which are the publishers' own samples. Shandong is read as published (`samples="published"`, cardiodb#148): its float16 millivolts from cardiodb's native layer, unrounded.
 
 ## File formats and ingestion
 

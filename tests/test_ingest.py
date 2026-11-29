@@ -9,6 +9,7 @@ result.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -258,13 +259,19 @@ class TestPTBXL:
 @pytest.mark.data
 @needs_store
 class TestSPH:
-    def test_record_a00001_is_read_to_the_microvolt_and_a00002_is_cropped(self) -> None:
+    def test_records_read_as_published_float16_and_a00002_is_cropped_to_ten_seconds(
+        self,
+    ) -> None:
         """SPH must score on its float16 millivolts as published, not on whole microvolts.
 
         A00001 starts at 0.0216, 0.0216, 0.0208, 0.0184 mV in lead I as shipped
         (float16); rounded to the microvolt they would read 22, 22, 21, 18 µV, and
         sph.npz moved (#35 review, cardiodb#148).  A00002 runs twelve seconds and is
-        cropped to ten."""
+        cropped to ten: its whole (12, 5000) window must be the publisher's float16
+        widened to float32.  This repository does not open the publisher's file, so
+        the window is pinned by the SHA-256 of those bytes, taken by hand from
+        ``records/A00002.h5`` (file SHA-256 659e35ae…9e83), the copy cardiodb's
+        native layer compared byte-equal on all 25,770 records on 2026-11-29."""
         metadata = store.sph_metadata()
         corpus = load_sph(metadata, ids=["A00001", "A00002"])
         assert corpus.x.shape == (2, 12, 5000)
@@ -278,6 +285,10 @@ class TestSPH:
         np.testing.assert_array_equal(
             corpus.x[0, 0, :4],
             np.array([0.0216, 0.0216, 0.0208, 0.0184], dtype=np.float16).astype(np.float32),
+        )
+        window = np.ascontiguousarray(corpus.x[1]).tobytes()
+        assert hashlib.sha256(window).hexdigest() == (
+            "f18dc2735d272bddb78aa824bbf78d9729de2a4b7408c60e42c636671a27f296"
         )
 
 

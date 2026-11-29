@@ -276,8 +276,8 @@ def load_ptbxl(database: pd.DataFrame, ids: Sequence[int] | None = None) -> Corp
 
 
 def load_sph(metadata: pd.DataFrame, ids: Sequence[str] | None = None) -> Corpus:
-    """Canonical Shandong: float16 millivolts rounded to the microvolt, lead order from
-    the paper."""
+    """Canonical Shandong: the publisher's float16 millivolts as published, lead order
+    from the paper."""
     n = len(metadata) if ids is None else len(ids)
     return assemble_corpus("sph", iter_sph(metadata, ids), n, [SPH_DEVIATION])
 
