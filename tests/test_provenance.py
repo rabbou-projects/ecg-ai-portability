@@ -64,6 +64,18 @@ DIGEST_CHECKED = (
     "structure.json",
 )
 
+# Kept as master's run wrote them although a producer has changed since, each with
+# the reason.  Keyed by the exact file name, never a pattern: the entry excuses that
+# one file from the digest check at HEAD, and its producers are checked at the
+# commit its provenance records instead, so the block stays true to the run that
+# made it.  A published number such a rerun would move is Ruben's call, not a PR's.
+KEPT_FROM_MASTER = {
+    "perturbations.json": (
+        "producer changed only in its read path; a rerun here moves a rounded "
+        "coverage 0.9546 → 0.9547"
+    ),
+}
+
 # Not regenerable in a session, and why. The reason is the point: it is what a
 # reader needs in order to judge how much the recorded commit is worth.
 NOT_REGENERABLE = {
@@ -71,16 +83,16 @@ NOT_REGENERABLE = {
     "baseline.json": "a 2 h 38 training run of the supervised baseline",
     "baseline/config.json": "written by that same training run",
     "baseline/metrics.json": "written by that same training run",
-    "external/acs.json": "a re-score of 17,955 tracings from the raw waveforms",
-    "external/sph.json": "a re-score of 25,770 tracings from the raw waveforms",
-    "ingest_report.json": "a full re-read of all three corpora, 40 minutes",
-    "seen_target.json": "needs the PhysioNet Challenge-2021 bundle, 21 GB, not in this repository",
+    "external/acs.json": "a re-score of 17,955 tracings read from the cardiodb store",
+    "external/sph.json": "a re-score of 25,770 tracings read from the cardiodb store",
+    "ingest_report.json": "a full re-read of all three corpora from the cardiodb store",
+    "seen_target.json": "needs the cardiodb store's Challenge-2021 partitions",
     # The rotation's tables. Each needs the five corpora on disk, so none of
     # them regenerates from what this repository carries. What guards them
     # against the drift this registry exists to catch is a different check:
     # test_rotation.py compares the split sizes the table recorded against the
     # ones the code draws now, which is the way they went stale in practice.
-    "label_map.json": "needs the Challenge-2021 bundle, PTB-XL and Shandong on disk",
+    "label_map.json": "needs the cardiodb store's Challenge-2021, PTB-XL and Shandong tables",
     "duplicate_groups.json": (
         "a full re-read of the five rotation corpora, 1,221 s by its own seconds field"
     ),
@@ -96,7 +108,7 @@ NOT_REGENERABLE = {
     "rotation_uncertainty.csv": (
         "the 1,624-row grid rotation_uncertainty.json summarises, written by the same run"
     ),
-    "target_scale.json": "needs PTB-XL and Chongqing on disk to draw the ladder's splits",
+    "target_scale.json": "needs PTB-XL and Chongqing from the cardiodb store for its splits",
     "rotation/chapman_ningbo/config.json": "written by a training run of that source",
     "rotation/chapman_ningbo/metrics.json": "written by that same training run",
     "rotation/cpsc/config.json": "written by a training run of that source",
@@ -148,7 +160,7 @@ NOT_REGENERABLE = {
     },
     "repairs.json": (
         "needs the EchoNext arms' per-record scores and the patient tables of PTB-XL, "
-        "Shandong and Chongqing on disk"
+        "Shandong and Chongqing from the cardiodb store"
     ),
     "ppv_repairs.json": (
         "needs the four EchoNext arms' per-record scores, which may not be committed, and "
@@ -257,12 +269,13 @@ class TestRegenerableFilesRecordTheirProducers:
     def test_every_recorded_producer_still_has_its_recorded_digest(self, name: str) -> None:
         block = json.loads((RESULTS / name).read_text())["provenance"]
         assert block["producers"], f"{name} records no producer"
-        for path, recorded in block["producers"].items():
-            source = REPO_ROOT / path
-            assert source.is_file(), f"{name} names a producer that is gone: {path}"
-            assert digest_of(source) == recorded, (
-                f"{path} has changed since {name} was written; regenerate it"
-            )
+        assert stale_producers(name, block) == []
+
+    @pytest.mark.parametrize("name", sorted(KEPT_FROM_MASTER))
+    def test_a_kept_file_names_a_known_file_and_gives_a_reason(self, name: str) -> None:
+        """An entry for a file that is gone or unregistered would excuse nothing real."""
+        assert name in REGENERABLE + DIGEST_CHECKED
+        assert len(KEPT_FROM_MASTER[name]) > 20
 
     @pytest.mark.parametrize("name", REGENERABLE)
     def test_the_producers_include_the_script_that_writes_the_file(self, name: str) -> None:
@@ -313,6 +326,76 @@ class TestNothingIsUnaccountedFor:
     @pytest.mark.parametrize("name", sorted(NOT_REGENERABLE))
     def test_the_reason_is_a_reason(self, name: str) -> None:
         assert len(NOT_REGENERABLE[name]) > 20
+
+
+def _digest_at(commit: str, path: str) -> str | None:
+    shown = subprocess.run(
+        ["git", "show", f"{commit}:{path}"], capture_output=True, cwd=REPO_ROOT, check=False
+    )
+    return hashlib.sha256(shown.stdout).hexdigest() if shown.returncode == 0 else None
+
+
+def stale_producers(name: str, block: dict[str, object]) -> list[str]:
+    """The producers whose digest differs from the one ``block`` records, each as a
+    message: compared at HEAD, or, for a file in ``KEPT_FROM_MASTER``, at the commit
+    the block records."""
+    producers = block["producers"]
+    assert isinstance(producers, dict)
+    stale = []
+    for path, recorded in producers.items():
+        if name in KEPT_FROM_MASTER:
+            commit = str(block["commit"])
+            if _digest_at(commit, path) != recorded:
+                stale.append(f"{path} at {commit[:7]} is not what {name} records")
+            continue
+        source = REPO_ROOT / path
+        if not source.is_file():
+            stale.append(f"{name} names a producer that is gone: {path}")
+        elif digest_of(source) != recorded:
+            stale.append(f"{path} has changed since {name} was written; regenerate it")
+    return stale
+
+
+class TestTheKeptEntryExcusesOneFile:
+    """The danger the entry adds: a block true at an old commit and stale at HEAD
+    getting through for a file the entry does not name."""
+
+    @staticmethod
+    def _true_then_stale_now(producer: str) -> dict[str, object]:
+        """A block recording ``producer`` as it was at the commit perturbations.json
+        records, which this PR's read-path change has since moved."""
+        commit = json.loads((RESULTS / "perturbations.json").read_text())["provenance"]["commit"]
+        if not commit_is_known(commit):
+            pytest.skip("shallow checkout: the recorded commit is not in this clone")
+        then = _digest_at(commit, producer)
+        assert then is not None and then != digest_of(REPO_ROOT / producer)
+        return {"commit": commit, "producers": {producer: then}}
+
+    @pytest.mark.parametrize(
+        ("name", "producer"),
+        [("shift.json", "scripts/shift_table.py"), ("subgroups.json", "src/ecs/ingest.py")],
+    )
+    def test_another_file_with_a_changed_producer_still_fails(
+        self, name: str, producer: str
+    ) -> None:
+        """The perturbations entry must not let a second file's drift through."""
+        assert stale_producers(name, self._true_then_stale_now(producer)) != []
+
+    def test_a_name_that_only_resembles_the_kept_one_still_fails(self) -> None:
+        """Exact names only: a file named like perturbations.json is not excused."""
+        block = self._true_then_stale_now("scripts/perturbations.py")
+        assert stale_producers("perturbations.json.bak", block) != []
+
+    def test_the_kept_file_passes_on_its_own_commit(self) -> None:
+        """The twin: the same block for perturbations.json is the excuse working."""
+        block = self._true_then_stale_now("scripts/perturbations.py")
+        assert stale_producers("perturbations.json", block) == []
+
+    def test_the_kept_file_still_fails_on_a_digest_its_commit_did_not_have(self) -> None:
+        """The kept file is checked at its own commit, so a forged digest is caught."""
+        block = self._true_then_stale_now("scripts/perturbations.py")
+        block["producers"] = {"scripts/perturbations.py": "0" * 64}
+        assert stale_producers("perturbations.json", block) != []
 
 
 def test_a_changed_producer_would_be_caught(tmp_path: Path) -> None:
