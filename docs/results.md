@@ -48,3 +48,7 @@ Every number and figure the article prints is redrawn from the files in `results
 | `rotation/<source>/` | One model per source corpus: config, metrics, scores | `scripts/train_source.py`, `scripts/score_rotation.py` |
 | `rotation_six/<source>/` | The same rotation with MIMIC-IV-ECG as a sixth source: config, metrics, scores | `scripts/train_source.py`, `scripts/score_rotation.py` |
 | `mimic_shadow/scores/<model>/` | The scores behind the shadow run, one file per fitted and spent part | `scripts/mimic_shadow.py` |
+
+## Errata
+
+- 2026-11-30, `seen_target.json`: Chapman-Shaoxing held 10,247 records, not 10,237, and Georgia 10,344, not 10,343; the four named partitions pool 62,373 records, not 62,362, and 65,826 with CPSC-Extra, not 65,815. The count came from an incomplete local copy of the Challenge-2021 bundle (August), recopied 2026-11-23; the bundle's `SHA256SUMS.txt` lists 10,247 and 10,344 `.hea` files. The infarction counts, the per-code counts and the dropped seen-target cell are unchanged; the prevalences move with their denominators.
