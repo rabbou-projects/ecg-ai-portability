@@ -80,7 +80,7 @@ The real-year run, 2008 to 2011 against 2016 to 2019, is one flag away (`scripts
 The label table needs `record_list.csv` and `machine_measurements.csv` from MIMIC-IV-ECG v1.0 (253 MB). The rotation and shadow scripts need the 27,216 records they read, which `scripts/mimic_extract.py` takes from the release zip and checks against the release's own digests, plus the five other corpora as in [docs/data.md](docs/data.md).
 
 ```bash
-export ECS_MIMIC_ECG_DIR=~/data/mimic-iv-ecg
+export ECS_MIMIC_ECG_DIR=../cardiodb/data/raw/mimic-iv-ecg
 uv run python scripts/mimic_label_table.py                       # 2 min
 for s in ptbxl sph chapman_ningbo georgia cpsc mimic; do
   uv run python scripts/train_source.py --source $s --device mps --rotation-dir results/rotation_six

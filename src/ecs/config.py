@@ -42,32 +42,38 @@ CARDIODB_PROJECT = Path(os.environ.get("ECS_CARDIODB_PROJECT", repo_root().paren
 CARDIODB_PIN = "59e8f0ea7988bf845b04dc51eaa5755b24801c8f"
 RESULTS_DIR = Path(os.environ.get("ECS_RESULTS_DIR", REPO_ROOT / "results"))
 
+# The publishers' raw corpora sit in cardiodb's own data/raw, one folder per corpus;
+# CARDIODB_RAW_DIR (cardiodb's own variable) moves them all.  Each ECS_* below still wins.
+CARDIODB_RAW = Path(
+    os.environ.get("CARDIODB_RAW_DIR", CARDIODB_PROJECT / "data" / "raw")
+).expanduser()
+
 # MIMIC-IV-ECG v1.0 (ODbL): the metadata tables at the top, the waveforms under
 # files/ in the release's own layout.  Only the records the rotation and the
 # shadow run read are extracted from the release zip; see scripts/mimic_extract.py.
-MIMIC_ECG_DIR = Path(os.environ.get("ECS_MIMIC_ECG_DIR", Path.home() / "data/mimic-iv-ecg"))
+MIMIC_ECG_DIR = Path(os.environ.get("ECS_MIMIC_ECG_DIR", CARDIODB_RAW / "mimic-iv-ecg"))
 
 # CODE-15% (Zenodo 4916206): exams.csv at the top.  The sampled exams the
 # rotation reads are in one HDF5 file written by scripts/code15_extract.py,
 # because the release's 44 GB of zipped HDF5 cannot be read in place.
-CODE15_DIR = Path(os.environ.get("ECS_CODE15_DIR", Path.home() / "data/code15"))
+CODE15_DIR = Path(os.environ.get("ECS_CODE15_DIR", CARDIODB_RAW / "code15"))
 CODE15_SAMPLE = Path(
-    os.environ.get("ECS_CODE15_SAMPLE", Path.home() / "data/code15-sample/code15_sample.h5")
+    os.environ.get("ECS_CODE15_SAMPLE", DATA / "code15-sample" / "code15_sample.h5")
 )
 
 # The CODE test set (Zenodo 3765780), its data.zip unpacked in place (data/).
-CODE_TEST_DIR = Path(os.environ.get("ECS_CODE_TEST_DIR", Path.home() / "data/code-test"))
+CODE_TEST_DIR = Path(os.environ.get("ECS_CODE_TEST_DIR", CARDIODB_RAW / "code-test"))
 
 # ZZU pECG (figshare 27078763): the tables at the top of the release, and the
 # WFDB records unpacked from its split archive Child_ecg.z01 + Child_ecg.zip.
-ZZU_DIR = Path(os.environ.get("ECS_ZZU_DIR", Path.home() / "data/zzu-pecg"))
-ZZU_RECORDS_DIR = Path(os.environ.get("ECS_ZZU_RECORDS_DIR", Path.home() / "data/zzu-pecg-records"))
+ZZU_DIR = Path(os.environ.get("ECS_ZZU_DIR", CARDIODB_RAW / "zzu-pecg"))
+ZZU_RECORDS_DIR = Path(os.environ.get("ECS_ZZU_RECORDS_DIR", DATA / "zzu-pecg-records"))
 
 # The MIMIC-IV patients table (hosp/patients.csv), which holds each patient's
 # anchor_year_group, the only key from shifted to real calendar years.  The full
 # table is credentialed; the open demo (100 patients, ODbL) has the same schema.
 MIMIC_PATIENTS_CSV = Path(
-    os.environ.get("ECS_MIMIC_PATIENTS_CSV", Path.home() / "data/mimic-iv-demo/patients.csv")
+    os.environ.get("ECS_MIMIC_PATIENTS_CSV", CARDIODB_RAW / "mimic-iv-demo" / "patients.csv")
 )
 
 # The published code tables the label mapping joins on, copied into the

@@ -33,7 +33,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from ecs.config import RESULTS_DIR
+from ecs.config import CARDIODB_PROJECT, RESULTS_DIR
 from ecs.duplicates import MICROVOLTS_PER_STEP, duplicate_groups, signal_digest
 from ecs.rotation import SOURCES, corpus_index, load_waveforms
 
@@ -95,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--compare",
-        default="/home/ruben/Developer/ecg/ecg-data-chain/results/cache/signal_digests.json",
+        default=str(CARDIODB_PROJECT / "results" / "cache" / "signal_digests.json"),
         help="a published digest cache to check this one against, when present",
     )
     parser.add_argument("--out", default=str(RESULTS_DIR / "duplicate_groups.json"))

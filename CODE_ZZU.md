@@ -66,21 +66,21 @@ CODE-15%'s labels are reconciled report labels and the test set's are a cardiolo
 ```bash
 # on the machine holding CODE-15%'s zips (numpy and h5py only)
 uv run --no-project --with h5py --with numpy python scripts/code15_extract.py spans \
-  --zips ~/data/code15 --work ~/tmp-code15 --out ~/tmp-code15/spans.csv          # 80 min
+  --zips ../cardiodb/data/raw/code15 --work data/code15-work --out data/code15-work/spans.csv          # 80 min
 uv run python scripts/code_zzu_label_table.py --spans spans.csv --ids-out ids.txt --no-rotation
 uv run --no-project --with h5py --with numpy python scripts/code15_extract.py extract \
-  --zips ~/data/code15 --work ~/tmp-code15 --spans spans.csv --ids ids.txt \
-  --out ~/data/code15-sample/code15_sample.h5                                     # 80 min
+  --zips ../cardiodb/data/raw/code15 --work data/code15-work --spans spans.csv --ids ids.txt \
+  --out data/code15-sample/code15_sample.h5                                     # 80 min
 for s in ptbxl sph chapman_ningbo georgia cpsc mimic code15; do
   uv run python scripts/train_source.py --source $s --device mps --rotation-dir results/rotation_seven
 done                                                                              # 4 min each
 uv run python scripts/score_rotation.py --sources ptbxl,sph,chapman_ningbo,georgia,cpsc,mimic,code15 \
   --corpora ptbxl,sph,chapman_ningbo,georgia,cpsc,mimic,code15,code_test,zzu \
   --device mps --rotation-dir results/rotation_seven
-uv run python scripts/code_zzu_label_table.py --spans ~/data/code15-sample/spans.csv
+uv run python scripts/code_zzu_label_table.py --spans data/code15-sample/spans.csv
 uv run python scripts/code_zzu_rotation.py
 ```
 
-ZZU's records are unpacked from its split archive with `zip -s 0 Child_ecg.zip --out full.zip` and `unzip full.zip -d ~/data/zzu-pecg-records`. `tests/test_code_zzu_labels.py` holds the label table to the publishers' counts, and `tests/test_code_zzu_results.py` recomputes every figure of this document from the committed scores.
+ZZU's records are unpacked from its split archive with `zip -s 0 Child_ecg.zip --out full.zip` and `unzip full.zip -d data/zzu-pecg-records`. `tests/test_code_zzu_labels.py` holds the label table to the publishers' counts, and `tests/test_code_zzu_results.py` recomputes every figure of this document from the committed scores.
 
 CODE-15% and the CODE test set are Ribeiro et al., Nat Commun 11, 1760 (2020), doi:10.1038/s41467-020-15432-4; ZZU pECG is Tan et al., Sci Data 2025, doi:10.1038/s41597-025-05225-z; all three under CC BY 4.0. The committed score files hold one row per record (identifier, labels, probabilities), derived data under the same licence.
