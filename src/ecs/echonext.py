@@ -32,7 +32,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from .config import DATA
+from .config import CARDIODB_RAW, DATA
 
 __all__ = [
     "COMPOSITE",
@@ -57,7 +57,7 @@ __all__ = [
     "verify_files",
 ]
 
-ECHONEXT_DIR = Path(os.environ.get("ECS_ECHONEXT_DIR", Path.home() / "data/echonext"))
+ECHONEXT_DIR = Path(os.environ.get("ECS_ECHONEXT_DIR", CARDIODB_RAW / "echonext"))
 DERIVED_DIR = Path(os.environ.get("ECS_ECHONEXT_DERIVED", DATA / "echonext-derived"))
 
 DISTRIBUTION = "physionet.org/content/echonext/1.1.1"

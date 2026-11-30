@@ -81,3 +81,40 @@ def test_the_derived_data_defaults_under_the_data_folder(tmp_path: Path) -> None
         str(tmp_path / "echonext-derived"),
         str(tmp_path / "ecg-embeddings"),
     ]
+
+
+def test_no_corpus_default_reads_the_home_data_folder(tmp_path: Path) -> None:
+    """~/data was the old home of every corpus; it is now only links that are going away.
+
+    Raw corpora default to cardiodb's data/raw (CARDIODB_RAW_DIR), derived files to DATA."""
+    names = (
+        "MIMIC_ECG_DIR CODE15_DIR CODE15_SAMPLE CODE_TEST_DIR ZZU_DIR ZZU_RECORDS_DIR "
+        "MIMIC_PATIENTS_CSV"
+    )
+    code = (
+        "from ecs import config; from ecs.echonext import ECHONEXT_DIR;"
+        f"print(*[getattr(config, n) for n in {names.split()!r}], ECHONEXT_DIR, sep='\\n')"
+    )
+    env = {"CARDIODB_RAW_DIR": str(tmp_path / "raw"), "ECS_DATA": str(tmp_path / "data")}
+    out = subprocess.run(
+        [sys.executable, "-I", "-c", code], env=env, capture_output=True, text=True, check=True
+    )
+    assert out.stdout.split("\n")[:-1] == [
+        str(tmp_path / "raw" / "mimic-iv-ecg"),
+        str(tmp_path / "raw" / "code15"),
+        str(tmp_path / "data" / "code15-sample" / "code15_sample.h5"),
+        str(tmp_path / "raw" / "code-test"),
+        str(tmp_path / "raw" / "zzu-pecg"),
+        str(tmp_path / "data" / "zzu-pecg-records"),
+        str(tmp_path / "raw" / "mimic-iv-demo" / "patients.csv"),
+        str(tmp_path / "raw" / "echonext"),
+    ]
+
+
+def test_the_raw_default_is_the_sibling_cardiodb(tmp_path: Path) -> None:
+    code = "from ecs import config; print(config.CARDIODB_RAW)"
+    env = {"ECS_CARDIODB_PROJECT": str(tmp_path / "cardiodb")}
+    out = subprocess.run(
+        [sys.executable, "-I", "-c", code], env=env, capture_output=True, text=True, check=True
+    )
+    assert out.stdout.strip() == str(tmp_path / "cardiodb" / "data" / "raw")

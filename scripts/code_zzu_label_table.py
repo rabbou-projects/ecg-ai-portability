@@ -11,7 +11,7 @@ contributed, and the digest of the chosen exam ids.
 
 Writes ``results/code_zzu_label_map.json``.
 
-Usage: .venv/bin/python scripts/code_zzu_label_table.py --spans ~/data/code15-sample/spans.csv
+Usage: .venv/bin/python scripts/code_zzu_label_table.py --spans data/code15-sample/spans.csv
 """
 
 from __future__ import annotations

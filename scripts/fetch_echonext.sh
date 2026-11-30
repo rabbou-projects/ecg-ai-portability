@@ -12,13 +12,16 @@
 #     printf 'machine physionet.org\n  login YOUR_USERNAME\n  password YOUR_PASSWORD\n' >> ~/.netrc
 #     chmod 600 ~/.netrc
 #
-# Usage:  ./scripts/fetch_echonext.sh [destination]     (default $HOME/data/echonext)
+# Usage:  ./scripts/fetch_echonext.sh [destination]
+#   default: $CARDIODB_RAW_DIR/echonext, else echonext/ in the sibling cardiodb's data/raw
 
 set -euo pipefail
 
 VERSION="1.1.1"
 BASE="https://physionet.org/files/echonext/${VERSION}/"
-DEST="${1:-$HOME/data/echonext}"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+RAW="${CARDIODB_RAW_DIR:-$HERE/../cardiodb/data/raw}"
+DEST="${1:-$RAW/echonext}"
 
 if [[ ! -f "$HOME/.netrc" ]] || ! grep -q 'physionet\.org' "$HOME/.netrc"; then
   echo "error: no physionet.org entry in ~/.netrc — see the header of this script." >&2

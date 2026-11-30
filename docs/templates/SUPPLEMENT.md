@@ -250,7 +250,8 @@ electrocardiographs.
 ### S1.12 Reproduce the EchoNext results
 
 EchoNext's tracings stay outside the repository. Point `ECS_ECHONEXT_DIR` at
-the distribution (default `~/data/echonext`); `ECS_ECHONEXT_DERIVED` (default
+the distribution (default `echonext/` under `CARDIODB_RAW_DIR`, else under the
+sibling cardiodb's `data/raw`); `ECS_ECHONEXT_DERIVED` (default
 `data/echonext-derived`) and `ECS_EMBEDDING_STORE` (default
 `data/ecg-embeddings`) receive what the scripts derive from it. Both sit in the
 untracked `data/` folder of the main checkout, which `ECS_DATA` moves.
