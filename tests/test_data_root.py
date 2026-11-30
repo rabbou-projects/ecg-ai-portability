@@ -92,8 +92,7 @@ def test_no_corpus_default_reads_the_home_data_folder(tmp_path: Path) -> None:
         "MIMIC_PATIENTS_CSV"
     )
     code = (
-        "from ecs import config; from ecs.echonext import ECHONEXT_DIR;"
-        f"print(*[getattr(config, n) for n in {names.split()!r}], ECHONEXT_DIR, sep='\\n')"
+        f"from ecs import config;print(*[getattr(config, n) for n in {names.split()!r}], sep='\\n')"
     )
     env = {"CARDIODB_RAW_DIR": str(tmp_path / "raw"), "ECS_DATA": str(tmp_path / "data")}
     out = subprocess.run(
@@ -107,7 +106,6 @@ def test_no_corpus_default_reads_the_home_data_folder(tmp_path: Path) -> None:
         str(tmp_path / "raw" / "zzu-pecg"),
         str(tmp_path / "data" / "zzu-pecg-records"),
         str(tmp_path / "raw" / "mimic-iv-demo" / "patients.csv"),
-        str(tmp_path / "raw" / "echonext"),
     ]
 
 
